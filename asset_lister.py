@@ -1,33 +1,42 @@
 #!/usr/bin/env python3
 import csv, json, argparse
 from pathlib import Path
+from typing import Any, List, Dict, Optional
 
 # TODO: Is the path typehint correct??
-def load_assets(path: Path) -> list[str]: # TODO: Is the type hint on the return actually correct?
+def load_assets(path: Path) -> List[Dict[str, Any]]: # TODO: Is the type hint on the return actually correct?
     rows = []
+    if not path.exists():
+        print(f"Error: File {path} does not exist.")
+        return []
+    
     with path.open(newline='', encoding='utf-8') as f:
         reader = csv.DictReader(f)
         for r in reader:
             r = {k: (v.strip() if isinstance(v, str) else v) for k, v in r.items()}
+
             # normalize tags to a list of lowercase tokens
-            r["tags"] = [t.strip().lower() for t in (r.get("tags","")).split(",") if t.strip()]
+            r["tags"] = [t.strip().lower() for t in (r.get("tags", "") or "").split(",") if t.strip()]
             r["criticality"] = r.get("criticality","").strip().lower()
             rows.append(r)
     return rows
 
 
 # TODO: Perfectionist - Add type hints for the parameters
-def filter_assets(rows, owner=None, tag=None, critical_only=False): # TODO: Make sure we can successfully pass high_only boolean
-    def match(r):
+def filter_assets(rows: List[Dict[str, Any]], owner: Optional[str] = None, tag: Optional[str] = None, hostname: Optional[str] = None, critical_only: bool = False, high_only: bool = False
+) -> List[Dict[str, Any]]: # TODO: Make sure we can successfully pass high_only boolean
+    def match(r: Dict[str, Any]) -> bool:
         if critical_only and r.get("criticality") != "critical":
             return False
-        if own and r.get("owner","").lower() != owner.lower(): # TODO: Something doesn't look right...hmm?
+        if owner and r.get("owner","").lower() != owner.lower(): # TODO: Something doesn't look right...hmm?
             return False
         if tag and tag.upper() not in r.get("tags", []): # TODO: Are we using the correct string manipulation for tag? What does this do? 
             return False
-        
-        # TODO: Add condition for high_only
-        
+        if hostname and r.get("hostname","").lower() != hostname.lower():
+            return False
+        if high_only and r.get("criticality") != "high":
+            return False
+
         return True
     
     return [r for r in rows if match(r)]
@@ -40,7 +49,7 @@ def main():
     ap.add_argument("--critical-only", action="store_true", help="Only include critical assets")
 
     # TODO: Add another argument for the user to input `--high-only`. This should pass the string `store_true` to action parameter similar to the critical-only argument 
-    
+    ap.add_argument("--high-only", action="store_true", help="Only include 'high' assets")
     ap.add_argument("--infile", default="asset_inventory_list.csv", help="Input CSV") # TODO: Fix this to reference the actual asset_inventory_list.csv
     ap.add_argument("--outfile", default="critical_assets.json", help="Output JSON")
     args = ap.parse_args()
